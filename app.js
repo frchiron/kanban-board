@@ -8,8 +8,10 @@ class KanbanBoard {
         this.labelColors = this.loadLabelColorsFromLocalStorage();
         this.standaloneLabels = this.loadStandaloneLabelsFromLocalStorage();
         this.archivedCards = this.loadArchivedCardsFromLocalStorage();
+        this.cardOrder = this.loadCardOrderFromLocalStorage();
         this.currentEditingCard = null;
         this.draggedColumn = null;
+        this.draggedCard = null;
         this.activeFilters = [];
         this.init();
     }
@@ -480,13 +482,45 @@ class KanbanBoard {
         // Clear all cards
         document.querySelectorAll('.card').forEach(card => card.remove());
 
-        // Render all cards
-        this.cards.forEach(card => this.renderCard(card));
+        // Group cards by status
+        const cardsByStatus = {};
+        this.cards.forEach(card => {
+            if (!cardsByStatus[card.status]) {
+                cardsByStatus[card.status] = [];
+            }
+            cardsByStatus[card.status].push(card);
+        });
+
+        // Sort cards in each column according to saved order
+        Object.keys(cardsByStatus).forEach(status => {
+            const order = this.cardOrder[status] || [];
+            cardsByStatus[status].sort((a, b) => {
+                const indexA = order.indexOf(a.id);
+                const indexB = order.indexOf(b.id);
+
+                // If both cards are in the order, sort by their position
+                if (indexA !== -1 && indexB !== -1) {
+                    return indexA - indexB;
+                }
+                // If only one is in the order, it comes first
+                if (indexA !== -1) return -1;
+                if (indexB !== -1) return 1;
+                // If neither is in the order, maintain their current order
+                return 0;
+            });
+        });
+
+        // Render cards in sorted order
+        Object.keys(cardsByStatus).forEach(status => {
+            cardsByStatus[status].forEach(card => this.renderCard(card));
+        });
+
         this.updateCardCounts();
     }
 
     // Card drag and drop handlers
     handleDragStart(e) {
+        this.draggedCard = e.target;
         e.target.classList.add('dragging');
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('text/html', e.target.innerHTML);
@@ -498,6 +532,7 @@ class KanbanBoard {
         document.querySelectorAll('.column-content').forEach(col => {
             col.classList.remove('drag-over');
         });
+        this.draggedCard = null;
     }
 
     handleCardDragOver(e) {
@@ -505,12 +540,29 @@ class KanbanBoard {
             e.preventDefault();
         }
         e.dataTransfer.dropEffect = 'move';
-        e.currentTarget.classList.add('drag-over');
+
+        const column = e.currentTarget;
+        column.classList.add('drag-over');
+
+        // Get the element being dragged over (if it's a card)
+        const afterElement = this.getDragAfterElement(column, e.clientY);
+        const draggingCard = document.querySelector('.dragging');
+
+        if (afterElement == null) {
+            const addBtn = column.querySelector('.add-card-btn');
+            column.insertBefore(draggingCard, addBtn);
+        } else {
+            column.insertBefore(draggingCard, afterElement);
+        }
+
         return false;
     }
 
     handleCardDragLeave(e) {
-        e.currentTarget.classList.remove('drag-over');
+        // Only remove drag-over if we're leaving the column itself, not just a card within it
+        if (e.currentTarget === e.target) {
+            e.currentTarget.classList.remove('drag-over');
+        }
     }
 
     handleCardDrop(e) {
@@ -523,16 +575,42 @@ class KanbanBoard {
         const column = e.currentTarget;
         const newStatus = column.id;
 
+        // Update card status
         this.moveCard(cardId, newStatus);
 
-        const cardElement = document.querySelector(`[data-card-id="${cardId}"]`);
-        const addBtn = column.querySelector('.add-card-btn');
-        column.insertBefore(cardElement, addBtn);
+        // Save the new order of cards in this column
+        this.saveColumnCardOrder(newStatus);
 
         column.classList.remove('drag-over');
         this.updateCardCounts();
 
         return false;
+    }
+
+    getDragAfterElement(column, y) {
+        const draggableElements = [...column.querySelectorAll('.card:not(.dragging)')];
+
+        return draggableElements.reduce((closest, child) => {
+            const box = child.getBoundingClientRect();
+            const offset = y - box.top - box.height / 2;
+
+            if (offset < 0 && offset > closest.offset) {
+                return { offset: offset, element: child };
+            } else {
+                return closest;
+            }
+        }, { offset: Number.NEGATIVE_INFINITY }).element;
+    }
+
+    saveColumnCardOrder(status) {
+        const column = document.getElementById(status);
+        if (!column) return;
+
+        const cards = Array.from(column.querySelectorAll('.card'));
+        const order = cards.map(card => card.getAttribute('data-card-id'));
+
+        this.cardOrder[status] = order;
+        this.saveCardOrderToLocalStorage();
     }
 
     // Column drag and drop handlers
@@ -707,6 +785,15 @@ class KanbanBoard {
 
     saveArchivedCardsToLocalStorage() {
         localStorage.setItem(`kanbanArchivedCards_${this.currentBoardId}`, JSON.stringify(this.archivedCards));
+    }
+
+    loadCardOrderFromLocalStorage() {
+        const data = localStorage.getItem(`kanbanCardOrder_${this.currentBoardId}`);
+        return data ? JSON.parse(data) : {};
+    }
+
+    saveCardOrderToLocalStorage() {
+        localStorage.setItem(`kanbanCardOrder_${this.currentBoardId}`, JSON.stringify(this.cardOrder));
     }
 
     getCurrentBoardId() {
@@ -922,6 +1009,7 @@ class KanbanBoard {
             labelColors: this.labelColors,
             standaloneLabels: this.standaloneLabels,
             archivedCards: this.archivedCards,
+            cardOrder: this.cardOrder,
             exportDate: new Date().toISOString()
         };
         const dataStr = JSON.stringify(data, null, 2);
@@ -967,7 +1055,8 @@ class KanbanBoard {
                 boardTitle: localStorage.getItem(`kanbanBoardTitle_${board.id}`) || board.name,
                 labelColors: JSON.parse(localStorage.getItem(`kanbanLabelColors_${board.id}`) || '{}'),
                 standaloneLabels: JSON.parse(localStorage.getItem(`kanbanStandaloneLabels_${board.id}`) || '[]'),
-                archivedCards: JSON.parse(localStorage.getItem(`kanbanArchivedCards_${board.id}`) || '[]')
+                archivedCards: JSON.parse(localStorage.getItem(`kanbanArchivedCards_${board.id}`) || '[]'),
+                cardOrder: JSON.parse(localStorage.getItem(`kanbanCardOrder_${board.id}`) || '{}')
             };
             allBoardsData.boards.push(boardData);
         });
@@ -1010,14 +1099,16 @@ class KanbanBoard {
                         this.labelColors = imported.labelColors || {};
                         this.standaloneLabels = imported.standaloneLabels || [];
                         this.archivedCards = imported.archivedCards || [];
+                        this.cardOrder = imported.cardOrder || {};
 
                         this.saveCardsToLocalStorage();
                         this.saveColumnsToLocalStorage();
-                        localStorage.setItem('kanbanColumnOrder', JSON.stringify(this.columnOrder));
-                        localStorage.setItem('kanbanBoardTitle', this.boardTitle);
+                        localStorage.setItem(`kanbanColumnOrder_${this.currentBoardId}`, JSON.stringify(this.columnOrder));
+                        localStorage.setItem(`kanbanBoardTitle_${this.currentBoardId}`, this.boardTitle);
                         this.saveLabelColorsToLocalStorage();
                         this.saveStandaloneLabelsToLocalStorage();
                         this.saveArchivedCardsToLocalStorage();
+                        this.saveCardOrderToLocalStorage();
 
                         this.renderColumns();
                         this.applyColumnOrder();
@@ -1069,6 +1160,7 @@ class KanbanBoard {
                         localStorage.setItem(`kanbanLabelColors_${boardData.id}`, JSON.stringify(boardData.labelColors));
                         localStorage.setItem(`kanbanStandaloneLabels_${boardData.id}`, JSON.stringify(boardData.standaloneLabels));
                         localStorage.setItem(`kanbanArchivedCards_${boardData.id}`, JSON.stringify(boardData.archivedCards || []));
+                        localStorage.setItem(`kanbanCardOrder_${boardData.id}`, JSON.stringify(boardData.cardOrder || {}));
                     });
 
                     alert(`Successfully imported ${imported.boards.length} board(s)!`);
