@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personal Kanban Board</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1 id="boardTitle" contenteditable="true">Personal Kanban Board</h1>
+            <div class="controls">
+                <button id="manageBoardsBtn" class="btn btn-secondary">Manage Boards</button>
+                <button id="exportBtn" class="btn btn-primary">Export Board</button>
+                <button id="exportAllBtn" class="btn btn-primary">Export All</button>
+                <button id="importBtn" class="btn btn-secondary">Import Board</button>
+                <button id="importAllBtn" class="btn btn-secondary">Import All</button>
+                <input type="file" id="importFile" accept=".json" style="display: none;">
+                <input type="file" id="importAllFile" accept=".json" style="display: none;">
+            </div>
+        </header>
+
+        <div id="boardManagerModal" class="modal" style="display: none;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Manage Boards</h2>
+                    <button class="modal-close" id="closeBoardManager">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="board-manager-section">
+                        <h3>Switch Board</h3>
+                        <div id="boardsList" class="boards-list"></div>
+                    </div>
+                    <div class="board-manager-section">
+                        <h3>Create New Board</h3>
+                        <div class="new-board-form">
+                            <input type="text" id="newBoardName" placeholder="Enter board name" />
+                            <button id="createBoardBtn" class="btn btn-primary">Create Board</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="filter-bar" id="filterBar">
+            <div class="filter-label">Labels:</div>
+            <div class="filter-tags" id="filterTags"></div>
+            <button class="clear-filter-btn" id="clearFilterBtn" style="display: none;">Clear Filter</button>
+            <button class="add-label-btn" id="addLabelBtn">+ Add Label</button>
+        </div>
+
+        <div class="kanban-board" id="kanbanBoard">
+            <div class="column" data-status="todo" data-default="true">
+                <div class="column-header">
+                    <h2>To Do</h2>
+                    <div class="column-header-right">
+                        <span class="card-count">0</span>
+                        <button class="archive-column-btn" title="Archive All Cards">📦</button>
+                    </div>
+                </div>
+                <div class="column-content" id="todo">
+                    <button class="add-card-btn">+ Add Card</button>
+                </div>
+            </div>
+
+            <div class="column" data-status="in-progress" data-default="true">
+                <div class="column-header">
+                    <h2>In Progress</h2>
+                    <div class="column-header-right">
+                        <span class="card-count">0</span>
+                        <button class="archive-column-btn" title="Archive All Cards">📦</button>
+                    </div>
+                </div>
+                <div class="column-content" id="in-progress">
+                    <button class="add-card-btn">+ Add Card</button>
+                </div>
+            </div>
+
+            <div class="column" data-status="done" data-default="true">
+                <div class="column-header">
+                    <h2>Done</h2>
+                    <div class="column-header-right">
+                        <span class="card-count">0</span>
+                        <button class="archive-column-btn" title="Archive All Cards">📦</button>
+                    </div>
+                </div>
+                <div class="column-content" id="done">
+                    <button class="add-card-btn">+ Add Card</button>
+                </div>
+            </div>
+
+            <div class="add-column-container">
+                <button id="addColumnBtn" class="add-column-btn">+ Add Column</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
